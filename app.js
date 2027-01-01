@@ -448,9 +448,20 @@
   var reels = Array.prototype.slice.call(strip.querySelectorAll('.reel'));
   function load(reel) {
     var v = reel.querySelector('video');
-    if (!v.getAttribute('src') && v.dataset.src) {
-      v.setAttribute('src', v.dataset.src);
-      v.load();
+    if (!v.getAttribute('src') && !v.dataset.loading && v.dataset.src) {
+      v.dataset.loading = '1';
+      // Videos are stored as base64 text (the deploy path only accepts text files); decode to a playable blob.
+      fetch(v.dataset.src).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      }).then(function (txt) {
+        var bin = atob(txt.replace(/\s+/g, ''));
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        v.setAttribute('src', URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' })));
+        v.load();
+        if (reel.classList.contains('want-play')) { reel.classList.remove('want-play'); var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+      }).catch(function () { delete v.dataset.loading; reel.classList.remove('loading'); });
     }
     return v;
   }
@@ -492,6 +503,7 @@
       if (v.paused) {
         pauseOthers(reel);
         reel.classList.add('loading');
+        if (!v.getAttribute('src')) { reel.classList.add('want-play'); return; }
         var p = v.play();
         if (p && p.catch) p.catch(function () { reel.classList.remove('loading'); });
       } else {
