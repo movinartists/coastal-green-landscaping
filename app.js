@@ -440,3 +440,84 @@
   initIntro();
   onScrollUI();
 })();
+
+/* ===== Video reels: lazy-load on approach, tap to play, one at a time ===== */
+(function () {
+  var strip = document.getElementById('reelStrip');
+  if (!strip) return;
+  var reels = Array.prototype.slice.call(strip.querySelectorAll('.reel'));
+  function load(reel) {
+    var v = reel.querySelector('video');
+    if (!v.getAttribute('src') && v.dataset.src) {
+      v.setAttribute('src', v.dataset.src);
+      v.load();
+    }
+    return v;
+  }
+  if ('IntersectionObserver' in window) {
+    var near = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { load(en.target); near.unobserve(en.target); }
+      });
+    }, { rootMargin: '300px 600px' });
+    reels.forEach(function (r) { near.observe(r); });
+    var vis = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) {
+          var v = en.target.querySelector('video');
+          if (!v.paused) v.pause();
+        }
+      });
+    }, { threshold: 0.15 });
+    reels.forEach(function (r) { vis.observe(r); });
+  }
+  function pauseOthers(except) {
+    reels.forEach(function (r) {
+      if (r !== except) { var v = r.querySelector('video'); if (!v.paused) v.pause(); }
+    });
+  }
+  reels.forEach(function (reel) {
+    var v = reel.querySelector('video');
+    var btn = reel.querySelector('.reel-toggle');
+    var sound = reel.querySelector('.reel-sound');
+    var title = reel.querySelector('.reel-title').textContent;
+    function sync() {
+      var playing = !v.paused && !v.ended;
+      reel.classList.toggle('playing', playing);
+      btn.setAttribute('aria-label', (playing ? 'Pause video: ' : 'Play video: ') + title);
+      sound.hidden = !playing && v.currentTime === 0;
+    }
+    btn.addEventListener('click', function () {
+      load(reel);
+      if (v.paused) {
+        pauseOthers(reel);
+        reel.classList.add('loading');
+        var p = v.play();
+        if (p && p.catch) p.catch(function () { reel.classList.remove('loading'); });
+      } else {
+        v.pause();
+      }
+    });
+    sound.addEventListener('click', function () {
+      v.muted = !v.muted;
+      sound.setAttribute('aria-pressed', v.muted ? 'false' : 'true');
+      sound.setAttribute('aria-label', v.muted ? 'Turn sound on' : 'Turn sound off');
+    });
+    v.addEventListener('play', function () { reel.classList.remove('loading'); pauseOthers(reel); sync(); });
+    v.addEventListener('playing', function () { reel.classList.remove('loading'); sync(); });
+    v.addEventListener('pause', sync);
+    v.addEventListener('ended', sync);
+    v.addEventListener('waiting', function () { reel.classList.add('loading'); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.reel-arrow'), function (b) {
+    b.addEventListener('click', function () {
+      var card = strip.querySelector('.reel');
+      var step = card ? (card.getBoundingClientRect().width + 16) * 2 : 400;
+      strip.scrollBy({ left: step * Number(b.dataset.dir), behavior: 'smooth' });
+    });
+  });
+  strip.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight') { strip.scrollBy({ left: 300, behavior: 'smooth' }); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { strip.scrollBy({ left: -300, behavior: 'smooth' }); e.preventDefault(); }
+  });
+})();
